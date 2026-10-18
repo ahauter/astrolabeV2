@@ -11,7 +11,7 @@ import (
 
 const search_endpoint = "https://api.github.com/search/repositories"
 const state_name = "state.json"
-const language = "go"
+const language = "python"
 const license = "mit"
 
 func exists(dir string) bool {
