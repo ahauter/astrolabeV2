@@ -11,7 +11,6 @@ import (
 
 const search_endpoint = "https://api.github.com/search/repositories"
 const state_name = "state.json"
-const language = "python"
 const license = "mit"
 
 func exists(dir string) bool {
@@ -28,14 +27,15 @@ func main() {
 	}))
 
 	//super_cool_function_that_is_super_cool(language, license)
-	if len(os.Args) < 2 {
-		logger.Error("not enough command line arguments", "usage", "./scrape <out directory>")
+	if len(os.Args) < 3 {
+		logger.Error("not enough command line arguments", "usage", "./scrape <out directory> <language>")
 		return
 	}
 
 	var scraper scrape.ScraperState
 	scraper.Logger = logger
 	out_dir := os.Args[1]
+	language := os.Args[2]
 	if !exists(out_dir) {
 		logger.Info("creating output directory", "path", out_dir)
 		os.Mkdir(out_dir, 0755)
