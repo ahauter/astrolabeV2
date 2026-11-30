@@ -3,10 +3,19 @@ const std = @import("std");
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
+
+    const tree_sitter = b.dependency("tree_sitter", .{
+        .target = target,
+        .optimize = optimize,
+    });
+    const tree_sitter_module = tree_sitter.module("tree_sitter");
+
     const mod = b.addModule("z", .{
         .root_source_file = b.path("src/root.zig"),
         .target = target,
     });
+    mod.addImport("tree-sitter", tree_sitter_module);
+
     const exe = b.addExecutable(.{
         .name = "z",
         .root_module = b.createModule(.{
@@ -18,15 +27,7 @@ pub fn build(b: *std.Build) void {
             },
         }),
     });
-
-    const tree_sitter = b.dependency("tree_sitter", .{
-        .target=target,
-        .optimize=optimize,
-    });
-    exe.root_module.addImport(
-        "tree-sitter",
-        tree_sitter.module("tree_sitter"),
-    );
+    exe.root_module.addImport("tree-sitter", tree_sitter_module);
     b.installArtifact(exe);
 
     const run_step = b.step("run", "Run the app");
