@@ -4,6 +4,8 @@ const node = @import("node.zig");
 const bonsai = @import("bonsai.zig");
 
 pub const Bonsai = bonsai.Bonsai;
+pub const ConvertError = bonsai.Bonsai.Error || error{UnexpectedValueCount};
+
 pub const Value = union(enum) {
     node: node.Id,
     block: BlockValue,
@@ -28,6 +30,8 @@ const kind_map = std.StaticStringMap(node.Kind).initComptime(.{
     .{ "function_item", .function },
     .{ "method_definition", .function },
     .{ "method_declaration", .function },
+    .{ "func_literal", .function },
+    .{ "method_elem", .function },
     .{ "constructor_declaration", .function },
     .{ "generator_function_declaration", .function },
     .{ "generator_function", .function },
@@ -38,6 +42,8 @@ const kind_map = std.StaticStringMap(node.Kind).initComptime(.{
     .{ "parameter", .parameter },
     .{ "formal_parameter", .parameter },
     .{ "parameter_declaration", .parameter },
+    .{ "variadic_parameter_declaration", .parameter },
+    .{ "type_parameter_declaration", .parameter },
     .{ "required_parameter", .parameter },
     .{ "optional_parameter", .parameter },
     .{ "variadic_parameter", .parameter },
@@ -51,9 +57,14 @@ const kind_map = std.StaticStringMap(node.Kind).initComptime(.{
 
     .{ "assignment_expression", .assignment },
     .{ "assignment", .assignment },
+    .{ "assignment_statement", .assignment },
     .{ "augmented_assignment_expression", .assignment },
     .{ "augmented_assignment", .assignment },
     .{ "compound_assignment_expr", .assignment },
+
+    .{ "inc_statement", .unaryExpression },
+    .{ "dec_statement", .unaryExpression },
+    .{ "short_var_declaration", .variableDeclaration },
 
     .{ "binary_expression", .binaryExpression },
     .{ "comparison_expression", .binaryExpression },
@@ -81,6 +92,7 @@ const kind_map = std.StaticStringMap(node.Kind).initComptime(.{
     .{ "member_access_expression", .memberAccess },
     .{ "navigation_expression", .memberAccess },
     .{ "attribute", .memberAccess },
+    .{ "qualified_type", .memberAccess },
 
     .{ "index_expression", .indexAccess },
     .{ "subscript_expression", .indexAccess },
@@ -110,6 +122,8 @@ const kind_map = std.StaticStringMap(node.Kind).initComptime(.{
 
     .{ "switch_statement", .switchStatement },
     .{ "switch_expression", .switchStatement },
+    .{ "expression_switch_statement", .switchStatement },
+    .{ "type_switch_statement", .switchStatement },
     .{ "match_expression", .switchStatement },
     .{ "match_statement", .switchStatement },
     .{ "select_statement", .switchStatement },
@@ -117,6 +131,9 @@ const kind_map = std.StaticStringMap(node.Kind).initComptime(.{
     .{ "case_clause", .caseStatement },
     .{ "switch_case", .caseStatement },
     .{ "match_arm", .caseStatement },
+    .{ "expression_case", .caseStatement },
+    .{ "type_case", .caseStatement },
+    .{ "communication_case", .caseStatement },
     .{ "default_case", .defaultCase },
     .{ "default", .defaultCase },
     .{ "fallthrough_statement", .fallthroughStatement },
@@ -133,7 +150,10 @@ const kind_map = std.StaticStringMap(node.Kind).initComptime(.{
     .{ "yield_expression", .yieldStatement },
     .{ "defer_statement", .deferStatement },
     .{ "goto_statement", .gotoStatement },
-    .{ "labeled_statement", .label },
+    .{ "labeled_statement", .labeledStatement },
+    .{ "go_statement", .goStatement },
+    .{ "send_statement", .sendStatement },
+    .{ "receive_statement", .receiveStatement },
     .{ "label_statement", .label },
     .{ "label", .label },
 
@@ -144,6 +164,7 @@ const kind_map = std.StaticStringMap(node.Kind).initComptime(.{
 
     .{ "import_statement", .importDeclaration },
     .{ "import_declaration", .importDeclaration },
+    .{ "import_spec", .importDeclaration },
     .{ "import", .importDeclaration },
     .{ "use_declaration", .importDeclaration },
     .{ "use", .importDeclaration },
@@ -152,17 +173,29 @@ const kind_map = std.StaticStringMap(node.Kind).initComptime(.{
     .{ "type_alias_declaration", .typeAlias },
     .{ "type_definition", .typeAlias },
     .{ "type_declaration", .typeAlias },
+    .{ "type_spec", .typeAlias },
 
     .{ "class_definition", .classDeclaration },
     .{ "class_declaration", .classDeclaration },
     .{ "class", .classDeclaration },
+    .{ "pointer_type", .pointerType },
+    .{ "array_type", .arrayType },
+    .{ "implicit_length_array_type", .arrayType },
+    .{ "slice_type", .sliceType },
+    .{ "map_type", .mapType },
+    .{ "channel_type", .channelType },
+    .{ "function_type", .functionType },
+    .{ "generic_type", .genericType },
+    .{ "type_instantiation_expression", .typeInstantiation },
     .{ "struct_item", .structDeclaration },
     .{ "struct_specifier", .structDeclaration },
     .{ "struct_definition", .structDeclaration },
+    .{ "struct_type", .structDeclaration },
     .{ "enum_item", .enumDeclaration },
     .{ "enum_declaration", .enumDeclaration },
     .{ "enum_specifier", .enumDeclaration },
     .{ "interface_declaration", .interfaceDeclaration },
+    .{ "interface_type", .interfaceDeclaration },
     .{ "trait_item", .traitDeclaration },
     .{ "trait_definition", .traitDeclaration },
 
@@ -172,6 +205,8 @@ const kind_map = std.StaticStringMap(node.Kind).initComptime(.{
     .{ "block_expression", .blockExpression },
 
     .{ "identifier", .identifier },
+    .{ "blank_identifier", .identifier },
+    .{ "dot", .identifier },
     .{ "field_identifier", .identifier },
     .{ "property_identifier", .identifier },
     .{ "shorthand_property_identifier", .identifier },
@@ -191,6 +226,8 @@ const kind_map = std.StaticStringMap(node.Kind).initComptime(.{
     .{ "string_literal", .stringLiteral },
     .{ "raw_string_literal", .stringLiteral },
     .{ "interpreted_string_literal", .stringLiteral },
+    .{ "interpreted_string_literal_content", .stringLiteral },
+    .{ "raw_string_literal_content", .stringLiteral },
     .{ "template_string", .stringLiteral },
     .{ "string_content", .stringLiteral },
     .{ "char_literal", .charLiteral },
@@ -200,6 +237,7 @@ const kind_map = std.StaticStringMap(node.Kind).initComptime(.{
     .{ "number", .numberLiteral },
     .{ "integer", .numberLiteral },
     .{ "integer_literal", .numberLiteral },
+    .{ "int_literal", .numberLiteral },
     .{ "float", .numberLiteral },
     .{ "float_literal", .numberLiteral },
     .{ "decimal_integer_literal", .numberLiteral },
@@ -224,6 +262,7 @@ const kind_map = std.StaticStringMap(node.Kind).initComptime(.{
     .{ "cast_expression", .castExpression },
     .{ "type_cast_expression", .castExpression },
     .{ "type_assertion_expression", .castExpression },
+    .{ "type_conversion_expression", .castExpression },
     .{ "new_expression", .newExpression },
     .{ "object_creation_expression", .newExpression },
 
@@ -238,7 +277,7 @@ const kind_map = std.StaticStringMap(node.Kind).initComptime(.{
     .{ "dictionary", .mapLiteral },
     .{ "object", .mapLiteral },
     .{ "struct_expression", .mapLiteral },
-    .{ "composite_literal", .mapLiteral },
+    .{ "composite_literal", .compositeLiteral },
     .{ "key_value_pair", .keyValuePair },
     .{ "pair", .keyValuePair },
     .{ "field_initializer", .keyValuePair },
@@ -246,6 +285,7 @@ const kind_map = std.StaticStringMap(node.Kind).initComptime(.{
     .{ "spread_element", .spread },
     .{ "rest_pattern", .spread },
     .{ "splat", .spread },
+    .{ "variadic_argument", .spread },
     .{ "range_expression", .rangeExpression },
 });
 
@@ -271,6 +311,7 @@ const binary_ops = std.StaticStringMap(node.Operator).initComptime(.{
     .{ "&", .bit_and },
     .{ "|", .bit_or },
     .{ "^", .bit_xor },
+    .{ "&^", .bit_clear },
     .{ "<<", .shl },
     .{ ">>", .shr },
     .{ "in", .in },
@@ -305,8 +346,10 @@ const unary_ops = std.StaticStringMap(node.Operator).initComptime(.{
     .{ "!", .logical_not },
     .{ "not", .logical_not },
     .{ "~", .bit_not },
+    .{ "^", .bit_not },
     .{ "&", .address_of },
     .{ "*", .deref },
+    .{ "<-", .receive },
     .{ "++", .inc },
     .{ "--", .dec },
     .{ "...", .spread },
@@ -317,6 +360,7 @@ const sequence_kinds = std.StaticStringMap(void).initComptime(.{
     .{"statement_block"},
     .{"compound_statement"},
     .{"block_expression"},
+    .{"statement_list"},
     .{"declaration_list"},
     .{"field_declaration_list"},
     .{"enum_variant_list"},
@@ -339,6 +383,10 @@ const sequence_kinds = std.StaticStringMap(void).initComptime(.{
     .{"argument_list"},
     .{"type_parameters"},
     .{"type_arguments"},
+    .{"import_spec_list"},
+    .{"var_spec_list"},
+    .{"type_parameter_list"},
+    .{"literal_value"},
 });
 
 pub fn kindForName(name: []const u8) node.Kind {
@@ -460,8 +508,11 @@ const Converter = struct {
         return .{ .size = @intCast(values.items.len) };
     }
 
-    fn convertSingle(self: *Converter, ts_node: ts.Node) !Value {
+    fn convertSingle(self: *Converter, ts_node: ts.Node) ConvertError!Value {
         if (isMultiValueKind(ts_node.kind())) return self.convertOpaque(ts_node);
+        if (std.mem.eql(u8, ts_node.kind(), "expression_list")) {
+            return self.convertExpressionList(ts_node);
+        }
 
         var values = std.ArrayList(Value).empty;
         defer values.deinit(self.out.allocator);
@@ -469,6 +520,25 @@ const Converter = struct {
         try self.convertInto(ts_node, &values);
         if (values.items.len != 1) return error.UnexpectedValueCount;
         return values.items[0];
+    }
+
+    fn convertExpressionList(self: *Converter, ts_node: ts.Node) ConvertError!Value {
+        if (namedNonExtraCount(ts_node) == 1) {
+            const child = namedAt(ts_node, 0) orelse return error.UnexpectedValueCount;
+            return self.convertSingle(child);
+        }
+
+        var values = std.ArrayList(Value).empty;
+        defer values.deinit(self.out.allocator);
+
+        try self.convertSequence(ts_node, &values);
+        const id = try self.out.appendNodeWithBlocks(
+            .tupleLiteral,
+            .{},
+            node.none_data,
+            &.{@intCast(values.items.len)},
+        );
+        return .{ .node = id };
     }
 
     fn convertOpaque(self: *Converter, ts_node: ts.Node) !Value {
@@ -502,13 +572,24 @@ const Converter = struct {
         try values.append(self.out.allocator, .{ .node = id });
     }
 
-    fn convertInto(self: *Converter, ts_node: ts.Node, values: *std.ArrayList(Value)) !void {
+    fn convertInto(self: *Converter, ts_node: ts.Node, values: *std.ArrayList(Value)) ConvertError!void {
         if (ts_node.isExtra() and !self.options.include_extras) return;
 
         const name = ts_node.kind();
 
-        if (isAny(name, &.{ "expression_statement", "parenthesized_expression", "parenthesized", "grouped_expression" })) {
-            const child = ts_node.namedChild(0) orelse return;
+        if (isAny(name, &.{ "package_clause", "empty_statement" })) return;
+
+        if (isAny(name, &.{
+            "expression_statement",
+            "parenthesized_expression",
+            "parenthesized",
+            "grouped_expression",
+            "parenthesized_type",
+            "literal_element",
+            "type_elem",
+            "type_constraint",
+        })) {
+            const child = firstNamed(ts_node) orelse return;
             return self.convertInto(child, values);
         }
 
@@ -608,6 +689,34 @@ const Converter = struct {
             );
         }
 
+        if (isAny(name, &.{
+            "parameter_declaration",
+            "variadic_parameter_declaration",
+            "type_parameter_declaration",
+        })) {
+            if (try self.convertParameter(ts_node, values, name)) return;
+            return self.convertOpaqueInto(ts_node, values);
+        }
+
+        if (std.mem.eql(u8, name, "field_declaration")) {
+            if (try self.convertFieldDeclaration(ts_node, values)) return;
+            return self.convertOpaqueInto(ts_node, values);
+        }
+
+        if (isAny(name, &.{ "const_declaration", "var_declaration", "type_declaration" })) {
+            return self.convertDeclarationGroup(ts_node, values);
+        }
+
+        if (isAny(name, &.{ "inc_statement", "dec_statement" })) {
+            if (try self.convertIncDec(ts_node, values, name)) return;
+            return self.convertOpaqueInto(ts_node, values);
+        }
+
+        if (std.mem.eql(u8, name, "negated_type")) {
+            if (try self.convertNegatedType(ts_node, values)) return;
+            return self.convertOpaqueInto(ts_node, values);
+        }
+
         if (isSequenceKind(name)) {
             return self.convertStandaloneBlock(ts_node, values);
         }
@@ -631,6 +740,7 @@ const Converter = struct {
         if (isAny(name, &.{
             "assignment_expression",
             "assignment",
+            "assignment_statement",
             "augmented_assignment_expression",
             "augmented_assignment",
             "compound_assignment_expr",
@@ -657,6 +767,8 @@ const Converter = struct {
             "function_item",
             "method_definition",
             "method_declaration",
+            "method_elem",
+            "func_literal",
             "constructor_declaration",
             "generator_function_declaration",
             "generator_function",
@@ -684,7 +796,7 @@ const Converter = struct {
         }
 
         if (isAny(name, &.{ "for_statement", "for_expression", "for_in_statement", "for_of_statement", "for_range_loop" })) {
-            if (try self.convertFor(ts_node, values, name)) return;
+            if (try self.convertFor(ts_node, values)) return;
             return self.convertOpaqueInto(ts_node, values);
         }
 
@@ -717,12 +829,28 @@ const Converter = struct {
             return self.convertOptionalChild(values, kind, ts_node, "label");
         }
 
-        if (isAny(name, &.{ "switch_statement", "switch_expression", "match_expression", "match_statement", "select_statement" })) {
+        if (isAny(name, &.{
+            "switch_statement",
+            "switch_expression",
+            "expression_switch_statement",
+            "type_switch_statement",
+            "match_expression",
+            "match_statement",
+            "select_statement",
+        })) {
             if (try self.convertSwitch(ts_node, values)) return;
             return self.convertOpaqueInto(ts_node, values);
         }
 
-        if (isAny(name, &.{ "case_statement", "case_clause", "switch_case", "match_arm" })) {
+        if (isAny(name, &.{
+            "case_statement",
+            "case_clause",
+            "switch_case",
+            "match_arm",
+            "expression_case",
+            "type_case",
+            "communication_case",
+        })) {
             if (try self.convertCase(ts_node, values)) return;
             return self.convertOpaqueInto(ts_node, values);
         }
@@ -753,10 +881,12 @@ const Converter = struct {
             "struct_item",
             "struct_specifier",
             "struct_definition",
+            "struct_type",
             "enum_item",
             "enum_declaration",
             "enum_specifier",
             "interface_declaration",
+            "interface_type",
             "trait_item",
             "trait_definition",
         })) {
@@ -764,17 +894,23 @@ const Converter = struct {
             return self.convertOpaqueInto(ts_node, values);
         }
 
-        if (isAny(name, &.{ "variable_declarator", "var_spec", "const_spec", "let_declaration" })) {
+        if (isAny(name, &.{
+            "variable_declarator",
+            "var_spec",
+            "const_spec",
+            "short_var_declaration",
+            "let_declaration",
+        })) {
             if (try self.convertVariableDeclaration(ts_node, values)) return;
             return self.convertOpaqueInto(ts_node, values);
         }
 
-        if (isAny(name, &.{ "import_statement", "import_declaration", "import", "use_declaration", "use" })) {
+        if (isAny(name, &.{ "import_statement", "import_declaration", "import_spec", "import", "use_declaration", "use" })) {
             if (try self.convertImport(ts_node, values)) return;
             return self.convertOpaqueInto(ts_node, values);
         }
 
-        if (isAny(name, &.{ "type_alias", "type_alias_declaration", "type_definition", "type_declaration" })) {
+        if (isAny(name, &.{ "type_alias", "type_alias_declaration", "type_definition", "type_spec" })) {
             if (try self.convertTypeAlias(ts_node, values)) return;
             return self.convertOpaqueInto(ts_node, values);
         }
@@ -795,17 +931,44 @@ const Converter = struct {
             return self.convertContainer(ts_node, values, name);
         }
 
-        if (isAny(name, &.{ "key_value_pair", "pair", "field_initializer", "property" })) {
+        if (isAny(name, &.{
+            "key_value_pair",
+            "pair",
+            "field_initializer",
+            "property",
+            "keyed_element",
+        })) {
             if (try self.convertKeyValue(ts_node, values)) return;
             return self.convertOpaqueInto(ts_node, values);
         }
 
-        if (isAny(name, &.{ "spread_element", "rest_pattern", "splat" })) {
+        if (std.mem.eql(u8, name, "composite_literal")) {
+            if (try self.convertCompositeLiteral(ts_node, values)) return;
+            return self.convertOpaqueInto(ts_node, values);
+        }
+
+        if (isAny(name, &.{
+            "pointer_type",
+            "array_type",
+            "implicit_length_array_type",
+            "slice_type",
+            "map_type",
+            "channel_type",
+            "function_type",
+            "generic_type",
+            "type_instantiation_expression",
+        })) {
+            if (try self.convertTypeExpression(ts_node, values, name)) return;
+            return self.convertOpaqueInto(ts_node, values);
+        }
+
+        if (isAny(name, &.{ "spread_element", "rest_pattern", "splat", "variadic_argument" })) {
             return self.convertUnaryLike(values, .spread, ts_node);
         }
 
         if (std.mem.eql(u8, name, "range_expression")) {
-            return self.convertBinaryLike(values, .rangeExpression, ts_node, null);
+            if (try self.convertBinaryLike(values, .rangeExpression, ts_node, null)) return;
+            return self.convertOpaqueInto(ts_node, values);
         }
 
         if (isAny(name, &.{
@@ -815,6 +978,7 @@ const Converter = struct {
             "member_access_expression",
             "navigation_expression",
             "attribute",
+            "qualified_type",
         })) {
             if (try self.convertMemberAccess(ts_node, values)) return;
             return self.convertOpaqueInto(ts_node, values);
@@ -839,13 +1003,28 @@ const Converter = struct {
             return self.convertUnaryLike(values, .awaitExpression, ts_node);
         }
 
-        if (isAny(name, &.{ "cast_expression", "type_cast_expression", "type_assertion_expression" })) {
+        if (isAny(name, &.{
+            "cast_expression",
+            "type_cast_expression",
+            "type_assertion_expression",
+            "type_conversion_expression",
+        })) {
             if (try self.convertBinaryLike(values, .castExpression, ts_node, null)) return;
             return self.convertOpaqueInto(ts_node, values);
         }
 
         if (isAny(name, &.{ "new_expression", "object_creation_expression" })) {
             if (try self.convertNew(ts_node, values)) return;
+            return self.convertOpaqueInto(ts_node, values);
+        }
+
+        if (isAny(name, &.{
+            "go_statement",
+            "send_statement",
+            "receive_statement",
+            "labeled_statement",
+        })) {
+            if (try self.convertGoStatement(ts_node, values, name)) return;
             return self.convertOpaqueInto(ts_node, values);
         }
 
@@ -908,6 +1087,110 @@ const Converter = struct {
             },
             else => return self.convertOpaqueInto(ts_node, values),
         }
+    }
+
+    fn convertParameter(
+        self: *Converter,
+        ts_node: ts.Node,
+        values: *std.ArrayList(Value),
+        ts_kind: []const u8,
+    ) !bool {
+        const name_node = field(ts_node, "name") orelse firstNamedIdentifier(ts_node);
+        const type_node = field(ts_node, "type") orelse
+            field(ts_node, "type_constraint");
+
+        if (name_node) |name_ts| {
+            _ = try self.convertSingle(name_ts);
+        } else {
+            _ = try self.out.appendNone();
+        }
+
+        if (type_node) |type_ts| {
+            _ = try self.convertSingle(type_ts);
+        } else {
+            _ = try self.out.appendNone();
+        }
+
+        _ = try self.out.appendNone();
+
+        const flags: node.Flags = .{
+            .is_variadic = std.mem.eql(u8, ts_kind, "variadic_parameter_declaration"),
+        };
+        const id = try self.out.appendNode(.parameter, flags, node.none_data);
+        try values.append(self.out.allocator, .{ .node = id });
+        return true;
+    }
+
+    fn convertFieldDeclaration(
+        self: *Converter,
+        ts_node: ts.Node,
+        values: *std.ArrayList(Value),
+    ) !bool {
+        const name_node = field(ts_node, "name");
+        const type_node = field(ts_node, "type");
+        const tag_node = field(ts_node, "tag");
+
+        try self.convertOptionalSingle(name_node);
+        try self.convertOptionalSingle(type_node);
+        try self.convertOptionalSingle(tag_node);
+
+        const id = try self.out.appendNode(.variableDeclaration, .{}, node.none_data);
+        try values.append(self.out.allocator, .{ .node = id });
+        return true;
+    }
+
+    fn convertDeclarationGroup(
+        self: *Converter,
+        ts_node: ts.Node,
+        values: *std.ArrayList(Value),
+    ) !void {
+        const count = ts_node.namedChildCount();
+        var i: u32 = 0;
+        while (i < count) : (i += 1) {
+            const child = ts_node.namedChild(i) orelse continue;
+            if (child.isExtra()) continue;
+            if (isAny(child.kind(), &.{ "var_spec_list", "import_spec_list" })) {
+                try self.convertSequence(child, values);
+            } else {
+                try self.convertInto(child, values);
+            }
+        }
+    }
+
+    fn convertIncDec(
+        self: *Converter,
+        ts_node: ts.Node,
+        values: *std.ArrayList(Value),
+        ts_kind: []const u8,
+    ) !bool {
+        const operand = firstNamed(ts_node) orelse return false;
+        _ = try self.convertSingle(operand);
+
+        const op: node.Operator = if (std.mem.eql(u8, ts_kind, "inc_statement"))
+            .inc
+        else
+            .dec;
+
+        const id = try self.out.appendNode(.unaryExpression, .{}, @backingInt(op));
+        try values.append(self.out.allocator, .{ .node = id });
+        return true;
+    }
+
+    fn convertNegatedType(
+        self: *Converter,
+        ts_node: ts.Node,
+        values: *std.ArrayList(Value),
+    ) !bool {
+        const operand = firstNamed(ts_node) orelse return false;
+        _ = try self.convertSingle(operand);
+
+        const id = try self.out.appendNode(
+            .unaryExpression,
+            .{},
+            @backingInt(node.Operator.bit_not),
+        );
+        try values.append(self.out.allocator, .{ .node = id });
+        return true;
     }
 
     fn convertBinary(
@@ -1022,8 +1305,6 @@ const Converter = struct {
         const body_node = field(ts_node, "body") orelse
             lastNamedSequence(ts_node);
 
-        if (body_node == null) return false;
-
         if (name_node) |name_ts| {
             _ = try self.convertSingle(name_ts);
         } else {
@@ -1044,7 +1325,10 @@ const Converter = struct {
             _ = try self.out.appendNone();
         }
 
-        const body_size: node.BlockSize = @intCast((try self.convertAsBlock(body_node.?)).size);
+        const body_size: node.BlockSize = if (body_node) |body_ts|
+            @intCast((try self.convertAsBlock(body_ts)).size)
+        else
+            0;
 
         const kind: node.Kind = if (std.mem.eql(u8, ts_kind, "arrow_function") or
             std.mem.eql(u8, ts_kind, "lambda_expression") or
@@ -1154,25 +1438,14 @@ const Converter = struct {
         self: *Converter,
         ts_node: ts.Node,
         values: *std.ArrayList(Value),
-        ts_kind: []const u8,
     ) !bool {
         const body_node = field(ts_node, "body") orelse lastNamedSequence(ts_node) orelse return false;
 
-        const is_foreach = std.mem.indexOf(u8, ts_kind, "in") != null or
-            std.mem.indexOf(u8, ts_kind, "of") != null or
-            std.mem.indexOf(u8, ts_kind, "range") != null or
-            field(ts_node, "left") != null or
-            field(ts_node, "pattern") != null;
-
-        if (is_foreach) {
-            const binding = field(ts_node, "left") orelse
-                field(ts_node, "pattern") orelse
-                field(ts_node, "variable") orelse
-                firstNamed(ts_node) orelse return false;
-            const iterable = field(ts_node, "right") orelse
-                field(ts_node, "iterable") orelse
-                field(ts_node, "value") orelse
-                namedAt(ts_node, 1) orelse return false;
+        if (firstNamedContaining(ts_node, "range_clause")) |range_clause| {
+            const binding = field(range_clause, "left") orelse
+                firstNamed(range_clause) orelse return false;
+            const iterable = field(range_clause, "right") orelse
+                lastNamed(range_clause) orelse return false;
 
             _ = try self.convertSingle(binding);
             _ = try self.convertSingle(iterable);
@@ -1188,9 +1461,16 @@ const Converter = struct {
             return true;
         }
 
-        const init_node = field(ts_node, "initializer") orelse field(ts_node, "init");
-        const condition = field(ts_node, "condition");
-        const update_node = field(ts_node, "update") orelse field(ts_node, "increment");
+        const clause = firstNamedContaining(ts_node, "for_clause") orelse ts_node;
+        const init_node = field(clause, "initializer") orelse
+            field(clause, "init") orelse
+            field(ts_node, "initializer") orelse
+            field(ts_node, "init");
+        const condition = field(clause, "condition") orelse field(ts_node, "condition");
+        const update_node = field(clause, "update") orelse
+            field(clause, "increment") orelse
+            field(ts_node, "update") orelse
+            field(ts_node, "increment");
 
         if (init_node) |init_ts| {
             _ = try self.convertSingle(init_ts);
@@ -1268,15 +1548,19 @@ const Converter = struct {
         const subject = field(ts_node, "value") orelse
             field(ts_node, "subject") orelse
             field(ts_node, "condition") orelse
-            field(ts_node, "expression") orelse
-            firstNamed(ts_node) orelse return false;
-        const body = field(ts_node, "body") orelse firstNamedSequence(ts_node);
+            field(ts_node, "expression");
 
-        _ = try self.convertSingle(subject);
+        if (subject) |subject_ts| {
+            _ = try self.convertSingle(subject_ts);
+        } else {
+            _ = try self.out.appendNone();
+        }
+
+        const body = field(ts_node, "body") orelse firstNamedSequence(ts_node);
         const body_block = if (body) |body_ts|
             try self.convertAsBlock(body_ts)
         else
-            BlockValue{ .size = 0 };
+            try self.convertCaseChildren(ts_node);
 
         const id = try self.out.appendNodeWithBlocks(
             .switchStatement,
@@ -1288,10 +1572,37 @@ const Converter = struct {
         return true;
     }
 
+    fn convertCaseChildren(self: *Converter, ts_node: ts.Node) !BlockValue {
+        var case_values = std.ArrayList(Value).empty;
+        defer case_values.deinit(self.out.allocator);
+
+        const count = ts_node.namedChildCount();
+        var i: u32 = 0;
+        while (i < count) : (i += 1) {
+            const child = ts_node.namedChild(i) orelse continue;
+            if (!isAny(child.kind(), &.{
+                "case_statement",
+                "case_clause",
+                "switch_case",
+                "match_arm",
+                "expression_case",
+                "type_case",
+                "communication_case",
+                "default_case",
+                "default",
+            })) continue;
+            try self.convertInto(child, &case_values);
+        }
+
+        return .{ .size = @intCast(case_values.items.len) };
+    }
+
     fn convertCase(self: *Converter, ts_node: ts.Node, values: *std.ArrayList(Value)) !bool {
         const pattern = field(ts_node, "value") orelse
             field(ts_node, "pattern") orelse
             field(ts_node, "condition") orelse
+            field(ts_node, "type") orelse
+            field(ts_node, "communication") orelse
             firstNamed(ts_node) orelse return false;
         const body = field(ts_node, "body") orelse
             field(ts_node, "consequence") orelse
@@ -1483,6 +1794,40 @@ const Converter = struct {
     }
 
     fn convertImport(self: *Converter, ts_node: ts.Node, values: *std.ArrayList(Value)) !bool {
+        const name = ts_node.kind();
+
+        if (std.mem.eql(u8, name, "import_declaration")) {
+            var found = false;
+            const count = ts_node.namedChildCount();
+            var i: u32 = 0;
+            while (i < count) : (i += 1) {
+                const child = ts_node.namedChild(i) orelse continue;
+                if (std.mem.eql(u8, child.kind(), "import_spec_list")) {
+                    const spec_count = child.namedChildCount();
+                    var j: u32 = 0;
+                    while (j < spec_count) : (j += 1) {
+                        const spec = child.namedChild(j) orelse continue;
+                        if (try self.convertImport(spec, values)) found = true;
+                    }
+                } else if (std.mem.eql(u8, child.kind(), "import_spec")) {
+                    if (try self.convertImport(child, values)) found = true;
+                }
+            }
+            if (found) return true;
+        }
+
+        const path_node = field(ts_node, "path") orelse
+            field(ts_node, "source") orelse
+            field(ts_node, "module");
+        if (path_node) |path_ts| {
+            try self.convertOptionalSingle(field(ts_node, "name"));
+            _ = try self.convertSingle(path_ts);
+
+            const id = try self.out.appendNode(.importDeclaration, .{}, node.none_data);
+            try values.append(self.out.allocator, .{ .node = id });
+            return true;
+        }
+
         const named_count = ts_node.namedChildCount();
         if (named_count == 0 or named_count > 2) return false;
 
@@ -1670,6 +2015,222 @@ const Converter = struct {
         );
         try values.append(self.out.allocator, .{ .node = id });
         return true;
+    }
+
+    fn convertGoStatement(
+        self: *Converter,
+        ts_node: ts.Node,
+        values: *std.ArrayList(Value),
+        ts_kind: []const u8,
+    ) !bool {
+        if (std.mem.eql(u8, ts_kind, "go_statement")) {
+            const expression = firstNamed(ts_node) orelse return false;
+            _ = try self.convertSingle(expression);
+            const id = try self.out.appendNode(.goStatement, .{}, node.none_data);
+            try values.append(self.out.allocator, .{ .node = id });
+            return true;
+        }
+
+        if (std.mem.eql(u8, ts_kind, "send_statement")) {
+            const channel = field(ts_node, "channel") orelse return false;
+            const value_node = field(ts_node, "value") orelse return false;
+            _ = try self.convertSingle(channel);
+            _ = try self.convertSingle(value_node);
+            const id = try self.out.appendNode(.sendStatement, .{}, node.none_data);
+            try values.append(self.out.allocator, .{ .node = id });
+            return true;
+        }
+
+        if (std.mem.eql(u8, ts_kind, "receive_statement")) {
+            const right = field(ts_node, "right") orelse firstNamed(ts_node) orelse return false;
+            try self.convertOptionalSingle(field(ts_node, "left"));
+            _ = try self.convertSingle(right);
+            const id = try self.out.appendNode(.receiveStatement, .{}, node.none_data);
+            try values.append(self.out.allocator, .{ .node = id });
+            return true;
+        }
+
+        if (std.mem.eql(u8, ts_kind, "labeled_statement")) {
+            const label_node = field(ts_node, "label") orelse firstNamed(ts_node) orelse return false;
+            _ = try self.convertSingle(label_node);
+
+            var statement: ?ts.Node = null;
+            const count = ts_node.namedChildCount();
+            var i: u32 = 0;
+            while (i < count) : (i += 1) {
+                const child = ts_node.namedChild(i) orelse continue;
+                if (child.eql(label_node)) continue;
+                statement = child;
+                break;
+            }
+            const statement_ts = statement orelse return false;
+            const statement_block = try self.convertAsBlock(statement_ts);
+
+            const id = try self.out.appendNodeWithBlocks(
+                .labeledStatement,
+                .{},
+                node.none_data,
+                &.{@intCast(statement_block.size)},
+            );
+            try values.append(self.out.allocator, .{ .node = id });
+            return true;
+        }
+
+        return false;
+    }
+
+    fn convertCompositeLiteral(
+        self: *Converter,
+        ts_node: ts.Node,
+        values: *std.ArrayList(Value),
+    ) !bool {
+        const type_node = field(ts_node, "type") orelse firstNamed(ts_node) orelse return false;
+        const body_node = field(ts_node, "body") orelse firstNamedSequence(ts_node);
+
+        _ = try self.convertSingle(type_node);
+        const body_block = if (body_node) |body_ts|
+            try self.convertAsBlock(body_ts)
+        else
+            BlockValue{ .size = 0 };
+
+        const id = try self.out.appendNodeWithBlocks(
+            .compositeLiteral,
+            .{},
+            node.none_data,
+            &.{@intCast(body_block.size)},
+        );
+        try values.append(self.out.allocator, .{ .node = id });
+        return true;
+    }
+
+    fn convertTypeExpression(
+        self: *Converter,
+        ts_node: ts.Node,
+        values: *std.ArrayList(Value),
+        ts_kind: []const u8,
+    ) !bool {
+        if (std.mem.eql(u8, ts_kind, "pointer_type")) {
+            const child = firstNamed(ts_node) orelse return false;
+            _ = try self.convertSingle(child);
+            const id = try self.out.appendNode(.pointerType, .{}, node.none_data);
+            try values.append(self.out.allocator, .{ .node = id });
+            return true;
+        }
+
+        if (std.mem.eql(u8, ts_kind, "array_type") or
+            std.mem.eql(u8, ts_kind, "implicit_length_array_type"))
+        {
+            const element = field(ts_node, "element") orelse
+                lastNamed(ts_node) orelse return false;
+            const length = field(ts_node, "length") orelse
+                (if (std.mem.eql(u8, ts_kind, "array_type")) namedAt(ts_node, 0) else null);
+
+            if (length) |length_ts| {
+                _ = try self.convertSingle(length_ts);
+            } else {
+                _ = try self.out.appendNone();
+            }
+            _ = try self.convertSingle(element);
+
+            const id = try self.out.appendNode(.arrayType, .{}, node.none_data);
+            try values.append(self.out.allocator, .{ .node = id });
+            return true;
+        }
+
+        if (std.mem.eql(u8, ts_kind, "slice_type")) {
+            const element = field(ts_node, "element") orelse firstNamed(ts_node) orelse return false;
+            _ = try self.convertSingle(element);
+            const id = try self.out.appendNode(.sliceType, .{}, node.none_data);
+            try values.append(self.out.allocator, .{ .node = id });
+            return true;
+        }
+
+        if (std.mem.eql(u8, ts_kind, "map_type")) {
+            const key = field(ts_node, "key") orelse return false;
+            const value_type = field(ts_node, "value") orelse return false;
+            _ = try self.convertSingle(key);
+            _ = try self.convertSingle(value_type);
+            const id = try self.out.appendNode(.mapType, .{}, node.none_data);
+            try values.append(self.out.allocator, .{ .node = id });
+            return true;
+        }
+
+        if (std.mem.eql(u8, ts_kind, "channel_type")) {
+            const value_type = field(ts_node, "value") orelse firstNamed(ts_node) orelse return false;
+            _ = try self.convertSingle(value_type);
+            const id = try self.out.appendNode(.channelType, .{}, node.none_data);
+            try values.append(self.out.allocator, .{ .node = id });
+            return true;
+        }
+
+        if (std.mem.eql(u8, ts_kind, "function_type")) {
+            const params = field(ts_node, "parameters") orelse
+                firstNamedContaining(ts_node, "parameter");
+            const result = field(ts_node, "result");
+
+            const params_block = if (params) |params_ts|
+                try self.convertAsBlock(params_ts)
+            else
+                BlockValue{ .size = 0 };
+            try self.convertOptionalSingle(result);
+
+            const id = try self.out.appendNodeWithBlocks(
+                .functionType,
+                .{},
+                node.none_data,
+                &.{@intCast(params_block.size)},
+            );
+            try values.append(self.out.allocator, .{ .node = id });
+            return true;
+        }
+
+        if (std.mem.eql(u8, ts_kind, "generic_type")) {
+            const type_node = field(ts_node, "type") orelse firstNamed(ts_node) orelse return false;
+            const type_args = field(ts_node, "type_arguments") orelse
+                firstNamedContaining(ts_node, "type_arguments");
+
+            _ = try self.convertSingle(type_node);
+            const args_block = if (type_args) |args_ts|
+                try self.convertAsBlock(args_ts)
+            else
+                BlockValue{ .size = 0 };
+
+            const id = try self.out.appendNodeWithBlocks(
+                .genericType,
+                .{},
+                node.none_data,
+                &.{@intCast(args_block.size)},
+            );
+            try values.append(self.out.allocator, .{ .node = id });
+            return true;
+        }
+
+        if (std.mem.eql(u8, ts_kind, "type_instantiation_expression")) {
+            const type_node = field(ts_node, "type") orelse firstNamed(ts_node) orelse return false;
+            _ = try self.convertSingle(type_node);
+
+            var args = std.ArrayList(Value).empty;
+            defer args.deinit(self.out.allocator);
+
+            const count = ts_node.namedChildCount();
+            var i: u32 = 0;
+            while (i < count) : (i += 1) {
+                const child = ts_node.namedChild(i) orelse continue;
+                if (child.eql(type_node)) continue;
+                try self.convertInto(child, &args);
+            }
+
+            const id = try self.out.appendNodeWithBlocks(
+                .typeInstantiation,
+                .{},
+                node.none_data,
+                &.{@intCast(args.items.len)},
+            );
+            try values.append(self.out.allocator, .{ .node = id });
+            return true;
+        }
+
+        return false;
     }
 
     fn convertOptionalSingle(self: *Converter, maybe_ts: ?ts.Node) !void {

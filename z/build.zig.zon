@@ -36,6 +36,10 @@
             .url = "git+https://github.com/tree-sitter/zig-tree-sitter#b562510b5563dcf3b7fcac4a5fe9d60834c84667",
             .hash = "tree_sitter-0.26.0-8heIf-vDAQDh0HhAAUVwVZFmLrwSKMZl5gRaVFqtas0W",
         },
+        .tree_sitter_go = .{
+            .url = "git+https://github.com/tree-sitter/tree-sitter-go?ref=v0.25.0#1547678a9da59885853f5f5cc8a99cc203fa2e2c",
+            .hash = "N-V-__8AAM9cIgDSWz10pu4QwvyegGvG1p3E3KBTILC3fqGh",
+        },
     },
     .paths = .{
         "build.zig",

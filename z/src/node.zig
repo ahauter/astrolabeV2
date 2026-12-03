@@ -58,6 +58,10 @@ pub const Kind = enum(u8) {
     label,
     gotoStatement,
     fallthroughStatement,
+    goStatement,
+    sendStatement,
+    receiveStatement,
+    labeledStatement,
 
     importDeclaration,
     typeAlias,
@@ -69,6 +73,14 @@ pub const Kind = enum(u8) {
     lambda,
     blockStatement,
     blockExpression,
+    pointerType,
+    arrayType,
+    sliceType,
+    mapType,
+    channelType,
+    functionType,
+    genericType,
+    typeInstantiation,
 
     identifier,
     typeIdentifier,
@@ -90,6 +102,7 @@ pub const Kind = enum(u8) {
     keyValuePair,
     spread,
     rangeExpression,
+    compositeLiteral,
 };
 
 /// Language-neutral modifier flags.
@@ -133,6 +146,7 @@ pub const Operator = enum(u8) {
     bit_and,
     bit_or,
     bit_xor,
+    bit_clear,
     bit_not,
     shl,
     shr,
@@ -154,6 +168,7 @@ pub const Operator = enum(u8) {
     dec,
     address_of,
     deref,
+    receive,
     negate,
     positive,
     spread,
@@ -213,6 +228,10 @@ pub fn shape(kind: Kind) Shape {
         .label => .{ .arity = 1 },
         .gotoStatement => .{ .arity = 1 },
         .fallthroughStatement => .{ .arity = 0 },
+        .goStatement => .{ .arity = 1 },
+        .sendStatement => .{ .arity = 2 },
+        .receiveStatement => .{ .arity = 2 },
+        .labeledStatement => .{ .arity = 2, .block_mask = 0b10 },
 
         .importDeclaration => .{ .arity = 2 },
         .typeAlias => .{ .arity = 2 },
@@ -224,6 +243,14 @@ pub fn shape(kind: Kind) Shape {
         .lambda => .{ .arity = 2, .block_mask = 0b11 },
         .blockStatement => .{ .arity = 1, .block_mask = 0b1 },
         .blockExpression => .{ .arity = 1, .block_mask = 0b1 },
+        .pointerType => .{ .arity = 1 },
+        .arrayType => .{ .arity = 2 },
+        .sliceType => .{ .arity = 1 },
+        .mapType => .{ .arity = 2 },
+        .channelType => .{ .arity = 1 },
+        .functionType => .{ .arity = 2, .block_mask = 0b01 },
+        .genericType => .{ .arity = 2, .block_mask = 0b10 },
+        .typeInstantiation => .{ .arity = 2, .block_mask = 0b10 },
 
         .identifier,
         .typeIdentifier,
@@ -246,6 +273,7 @@ pub fn shape(kind: Kind) Shape {
         .keyValuePair => .{ .arity = 2 },
         .spread => .{ .arity = 1 },
         .rangeExpression => .{ .arity = 2 },
+        .compositeLiteral => .{ .arity = 2, .block_mask = 0b10 },
     };
 }
 
