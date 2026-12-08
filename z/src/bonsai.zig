@@ -1,8 +1,11 @@
 const std = @import("std");
 const node = @import("node.zig");
+const span = @import("span.zig");
 
 pub const Id = node.Id;
 pub const BlockSize = node.BlockSize;
+pub const Span = span.Span;
+pub const SpanTape = span.SpanTape;
 
 const InternedStrings = struct {
     pub const empty: InternedStrings = .{};
@@ -53,17 +56,26 @@ pub const Bonsai = struct {
     number_literals: InternedStrings = .empty,
     opaque_kinds: InternedStrings = .empty,
 
+    /// Optional parallel span tape. Node ids index directly into the tape.
+    span_tape: ?*SpanTape = null,
+
+    /// Span recorded for the next append when the tape is enabled. The
+    /// converter updates this as it enters/leaves tree-sitter nodes.
+    current_span: Span = .zero,
+
     pub const Error = error{
         OutOfMemory,
         TooManyNodes,
         TooManyValues,
         InvalidBlockCount,
+        SpanTapeAlreadyEnabled,
     };
 
     pub const ValidateError = error{
         InvalidTree,
         InvalidData,
         InvalidBlockCount,
+        InvalidSpanCount,
         MissingRoot,
     };
 
@@ -76,6 +88,11 @@ pub const Bonsai = struct {
 
     pub fn deinit(self: *Bonsai) void {
         const gpa = self.allocator;
+        if (self.span_tape) |tape| {
+            tape.deinit();
+            gpa.destroy(tape);
+            self.span_tape = null;
+        }
         self.identifiers.deinit(gpa);
         self.string_literals.deinit(gpa);
         self.number_literals.deinit(gpa);
@@ -139,14 +156,31 @@ pub const Bonsai = struct {
         data: u32,
         block_sizes: []const node.BlockSize,
     ) !node.Id {
+        return self.appendNodeWithBlocksAt(self.current_span, kind, flags, data, block_sizes);
+    }
+
+    /// Like `appendNodeWithBlocks`, but records `span_value` for this node when
+    /// the span tape is enabled.
+    pub fn appendNodeWithBlocksAt(
+        self: *Bonsai,
+        span_value: Span,
+        kind: node.Kind,
+        flags: node.Flags,
+        data: u32,
+        block_sizes: []const node.BlockSize,
+    ) !node.Id {
         const expected: usize = @intCast(node.blockSlotCount(kind));
         if (block_sizes.len != expected) return error.InvalidBlockCount;
 
         try self.nodes.ensureUnusedCapacity(self.allocator, 1);
         try self.block_sizes.ensureUnusedCapacity(self.allocator, expected);
+        if (self.span_tape) |tape| try tape.ensureUnusedCapacity(1);
 
         const id = std.math.cast(node.Id, self.nodes.len) orelse
             return error.TooManyNodes;
+
+        // Both tapes have reserved capacity, so they cannot desync here.
+        if (self.span_tape) |tape| tape.appendAssumeCapacity(span_value);
 
         self.nodes.appendAssumeCapacity(.{
             .kind = kind,
@@ -164,7 +198,7 @@ pub const Bonsai = struct {
     }
 
     pub fn appendNone(self: *Bonsai) !node.Id {
-        return self.appendNode(.none, .{}, node.none_data);
+        return self.appendNodeWithBlocksAt(.zero, .none, .{}, node.none_data, &.{});
     }
 
     pub fn appendIdentifier(self: *Bonsai, value: []const u8) !node.Id {
@@ -199,6 +233,53 @@ pub const Bonsai = struct {
         return self.block_sizes.items;
     }
 
+    /// Enable a parallel span tape. `source` is borrowed for raw-text lookups.
+    pub fn enableSpanTape(self: *Bonsai, source: []const u8) !void {
+        if (self.span_tape != null) return error.SpanTapeAlreadyEnabled;
+
+        const tape = try self.allocator.create(SpanTape);
+        errdefer self.allocator.destroy(tape);
+        tape.* = SpanTape.init(self.allocator, source);
+        errdefer tape.deinit();
+
+        // Keep the tape aligned if nodes already exist.
+        while (tape.len() < self.nodes.len) {
+            try tape.append(.zero);
+        }
+
+        self.span_tape = tape;
+    }
+
+    pub fn spanTape(self: *const Bonsai) ?*const SpanTape {
+        return self.span_tape;
+    }
+
+    pub fn spanAt(self: *const Bonsai, id: node.Id) Span {
+        if (self.span_tape) |tape| return tape.get(id);
+        return .zero;
+    }
+
+    pub fn textAt(self: *const Bonsai, id: node.Id) ?[]const u8 {
+        if (self.span_tape) |tape| return tape.text(id);
+        return null;
+    }
+
+    pub fn identifierCount(self: *const Bonsai) usize {
+        return self.identifiers.values.items.len;
+    }
+
+    pub fn stringLiteralCount(self: *const Bonsai) usize {
+        return self.string_literals.values.items.len;
+    }
+
+    pub fn numberLiteralCount(self: *const Bonsai) usize {
+        return self.number_literals.values.items.len;
+    }
+
+    pub fn opaqueKindCount(self: *const Bonsai) usize {
+        return self.opaque_kinds.values.items.len;
+    }
+
     pub fn kindAt(self: *const Bonsai, id: node.Id) node.Kind {
         return self.nodes.items(.kind)[id];
     }
@@ -221,6 +302,9 @@ pub const Bonsai = struct {
     /// top-level values and is itself consumed as one child value by its owner.
     pub fn validate(self: *const Bonsai) ValidateError!void {
         if (self.nodes.len == 0) return error.MissingRoot;
+        if (self.span_tape) |tape| {
+            if (tape.len() != self.nodes.len) return error.InvalidSpanCount;
+        }
 
         const kinds = self.nodes.items(.kind);
         const datas = self.nodes.items(.data);
@@ -554,4 +638,64 @@ test "decode reconstructs block children" {
 
     try std.testing.expectEqual(node.Kind.binaryExpression, tree.kindAt(expr.id));
     try std.testing.expectEqual(@as(usize, 2), expr.children.len);
+}
+
+test "span tape stays aligned with the node tape" {
+    var tree = Bonsai.init(std.testing.allocator);
+    defer tree.deinit();
+
+    const source = "alpha beta";
+    try tree.enableSpanTape(source);
+
+    tree.current_span = .{ .start = 0, .end = 5 };
+    const first = try tree.appendIdentifier("alpha");
+    try std.testing.expectEqualStrings("alpha", tree.textAt(first).?);
+    try std.testing.expectEqual(Span{ .start = 0, .end = 5 }, tree.spanAt(first));
+
+    _ = try tree.appendNone();
+    try std.testing.expect(tree.spanAt(first).hasSource());
+    try std.testing.expect(tree.textAt(first + 1) == null);
+
+    tree.current_span = .{ .start = 6, .end = 10 };
+    _ = try tree.appendIdentifier("beta");
+    const second = try tree.appendNodeWithBlocks(.root, .{}, node.none_data, &.{3});
+    try std.testing.expectEqualStrings("beta", tree.textAt(second - 1).?);
+
+    try tree.validate();
+    try std.testing.expectEqual(tree.nodeCount(), tree.spanTape().?.len());
+}
+
+test "span tape tracks zero for synthetic nodes behind existing nodes" {
+    var tree = Bonsai.init(std.testing.allocator);
+    defer tree.deinit();
+
+    _ = try tree.appendIdentifier("a");
+    _ = try tree.appendNone();
+
+    try tree.enableSpanTape("ab");
+    _ = try tree.appendNodeWithBlocks(.root, .{}, node.none_data, &.{2});
+    try tree.validate();
+
+    try std.testing.expectEqual(@as(usize, 3), tree.spanTape().?.len());
+    try std.testing.expect(!tree.spanAt(0).hasSource());
+    try std.testing.expect(!tree.spanAt(1).hasSource());
+    try std.testing.expect(!tree.spanAt(2).hasSource());
+}
+
+test "spanAt and textAt are inert when the tape is disabled" {
+    var tree = Bonsai.init(std.testing.allocator);
+    defer tree.deinit();
+
+    const id = try tree.appendIdentifier("a");
+    try std.testing.expect(tree.spanTape() == null);
+    try std.testing.expectEqual(Span.zero, tree.spanAt(id));
+    try std.testing.expect(tree.textAt(id) == null);
+}
+
+test "enableSpanTape rejects a second tape" {
+    var tree = Bonsai.init(std.testing.allocator);
+    defer tree.deinit();
+
+    try tree.enableSpanTape("a");
+    try std.testing.expectError(error.SpanTapeAlreadyEnabled, tree.enableSpanTape("a"));
 }

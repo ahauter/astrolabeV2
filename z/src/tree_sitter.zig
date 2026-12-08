@@ -2,6 +2,7 @@ const std = @import("std");
 const ts = @import("tree-sitter");
 const node = @import("node.zig");
 const bonsai = @import("bonsai.zig");
+const span = @import("span.zig");
 
 pub const Bonsai = bonsai.Bonsai;
 pub const ConvertError = bonsai.Bonsai.Error || error{UnexpectedValueCount};
@@ -17,6 +18,7 @@ pub const BlockValue = struct {
 
 pub const Options = struct {
     include_extras: bool = false,
+    track_spans: bool = false,
 };
 
 const kind_map = std.StaticStringMap(node.Kind).initComptime(.{
@@ -54,6 +56,7 @@ const kind_map = std.StaticStringMap(node.Kind).initComptime(.{
     .{ "var_spec", .variableDeclaration },
     .{ "const_spec", .variableDeclaration },
     .{ "let_declaration", .variableDeclaration },
+    .{ "variable_declaration", .variableDeclaration },
 
     .{ "assignment_expression", .assignment },
     .{ "assignment", .assignment },
@@ -156,6 +159,8 @@ const kind_map = std.StaticStringMap(node.Kind).initComptime(.{
     .{ "receive_statement", .receiveStatement },
     .{ "label_statement", .label },
     .{ "label", .label },
+    .{ "block_label", .label },
+    .{ "break_label", .label },
 
     .{ "try_statement", .tryStatement },
     .{ "try_expression", .tryStatement },
@@ -191,6 +196,10 @@ const kind_map = std.StaticStringMap(node.Kind).initComptime(.{
     .{ "struct_specifier", .structDeclaration },
     .{ "struct_definition", .structDeclaration },
     .{ "struct_type", .structDeclaration },
+    .{ "struct_declaration", .structDeclaration },
+    .{ "union_declaration", .structDeclaration },
+    .{ "opaque_declaration", .structDeclaration },
+    .{ "anonymous_struct_initializer", .structDeclaration },
     .{ "enum_item", .enumDeclaration },
     .{ "enum_declaration", .enumDeclaration },
     .{ "enum_specifier", .enumDeclaration },
@@ -232,6 +241,8 @@ const kind_map = std.StaticStringMap(node.Kind).initComptime(.{
     .{ "string_content", .stringLiteral },
     .{ "char_literal", .charLiteral },
     .{ "character_literal", .charLiteral },
+    .{ "character", .charLiteral },
+    .{ "character_content", .charLiteral },
     .{ "rune_literal", .charLiteral },
 
     .{ "number", .numberLiteral },
@@ -249,6 +260,7 @@ const kind_map = std.StaticStringMap(node.Kind).initComptime(.{
     .{ "true", .boolLiteral },
     .{ "false", .boolLiteral },
     .{ "boolean_literal", .boolLiteral },
+    .{ "boolean", .boolLiteral },
     .{ "null", .nullLiteral },
     .{ "nil", .nullLiteral },
     .{ "none", .nullLiteral },
@@ -296,6 +308,15 @@ const binary_ops = std.StaticStringMap(node.Operator).initComptime(.{
     .{ "/", .div },
     .{ "%", .mod },
     .{ "**", .pow },
+    .{ "+%", .add },
+    .{ "-%", .sub },
+    .{ "*%", .mul },
+    .{ "+|", .add },
+    .{ "-|", .sub },
+    .{ "*|", .mul },
+    .{ "<<|", .shl },
+    .{ ">>|", .shr },
+    .{ "orelse", .logical_or },
     .{ "==", .eq },
     .{ "===", .eq },
     .{ "!=", .ne },
@@ -330,6 +351,13 @@ const assignment_ops = std.StaticStringMap(node.Operator).initComptime(.{
     .{ "/=", .div_assign },
     .{ "%=", .mod_assign },
     .{ "**=", .pow_assign },
+    .{ "*%=", .mul_assign },
+    .{ "*|=", .mul_assign },
+    .{ "+%=", .add_assign },
+    .{ "+|=", .add_assign },
+    .{ "-%=", .sub_assign },
+    .{ "-|=", .sub_assign },
+    .{ "<<|=", .shl_assign },
     .{ "&=", .and_assign },
     .{ "|=", .or_assign },
     .{ "^=", .xor_assign },
@@ -342,6 +370,7 @@ const assignment_ops = std.StaticStringMap(node.Operator).initComptime(.{
 
 const unary_ops = std.StaticStringMap(node.Operator).initComptime(.{
     .{ "-", .negate },
+    .{ "-%", .negate },
     .{ "+", .positive },
     .{ "!", .logical_not },
     .{ "not", .logical_not },
@@ -447,6 +476,7 @@ pub fn fromTree(
 ) !Bonsai {
     var result = Bonsai.init(allocator);
     errdefer result.deinit();
+    if (options.track_spans) try result.enableSpanTape(source);
 
     var converter = Converter{
         .out = &result,
@@ -471,7 +501,18 @@ const Converter = struct {
         return self.source[start..end];
     }
 
+    fn spanOf(ts_node: ts.Node) span.Span {
+        return .{
+            .start = @intCast(ts_node.startByte()),
+            .end = @intCast(ts_node.endByte()),
+        };
+    }
+
     fn convertRoot(self: *Converter, ts_node: ts.Node) !node.Id {
+        const previous_span = self.out.current_span;
+        self.out.current_span = spanOf(ts_node);
+        defer self.out.current_span = previous_span;
+
         var values = std.ArrayList(Value).empty;
         defer values.deinit(self.out.allocator);
 
@@ -574,6 +615,10 @@ const Converter = struct {
 
     fn convertInto(self: *Converter, ts_node: ts.Node, values: *std.ArrayList(Value)) ConvertError!void {
         if (ts_node.isExtra() and !self.options.include_extras) return;
+
+        const previous_span = self.out.current_span;
+        self.out.current_span = spanOf(ts_node);
+        defer self.out.current_span = previous_span;
 
         const name = ts_node.kind();
 
@@ -1347,10 +1392,10 @@ const Converter = struct {
         const consequence = field(ts_node, "consequence") orelse
             field(ts_node, "then") orelse
             field(ts_node, "body") orelse
-            namedAt(ts_node, 1) orelse return false;
+            firstNamedSequence(ts_node) orelse return false;
         const alternative = field(ts_node, "alternative") orelse
             field(ts_node, "else") orelse
-            namedAt(ts_node, 2);
+            firstElseClause(ts_node);
 
         _ = try self.convertSingle(condition);
 
@@ -2386,6 +2431,22 @@ fn firstNamedSequence(ts_node: ts.Node) ?ts.Node {
     while (i < count) : (i += 1) {
         const child = ts_node.namedChild(i) orelse continue;
         if (isSequenceKind(child.kind())) return child;
+    }
+    return null;
+}
+
+fn firstElseClause(ts_node: ts.Node) ?ts.Node {
+    const count = ts_node.namedChildCount();
+    var i: u32 = 0;
+    while (i < count) : (i += 1) {
+        const child = ts_node.namedChild(i) orelse continue;
+        if (isAny(child.kind(), &.{
+            "else_clause",
+            "else_statement",
+            "else",
+            "if_statement",
+            "if_expression",
+        })) return child;
     }
     return null;
 }

@@ -11,6 +11,7 @@ pub fn build(b: *std.Build) void {
     const tree_sitter_module = tree_sitter.module("tree_sitter");
 
     const go_grammar = b.dependency("tree_sitter_go", .{});
+    const zig_grammar = b.dependency("tree_sitter_zig", .{});
 
     const mod = b.addModule("z", .{
         .root_source_file = b.path("src/root.zig"),
@@ -22,6 +23,11 @@ pub fn build(b: *std.Build) void {
         .flags = &.{"-std=c11"},
     });
     mod.addIncludePath(go_grammar.path("src"));
+    mod.addCSourceFile(.{
+        .file = zig_grammar.path("src/parser.c"),
+        .flags = &.{"-std=c11"},
+    });
+    mod.addIncludePath(zig_grammar.path("src"));
 
     const exe = b.addExecutable(.{
         .name = "z",
@@ -37,6 +43,19 @@ pub fn build(b: *std.Build) void {
     exe.root_module.addImport("tree-sitter", tree_sitter_module);
     b.installArtifact(exe);
 
+    const validate_exe = b.addExecutable(.{
+        .name = "z-validate",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("validate/main.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{
+                .{ .name = "z", .module = mod },
+            },
+        }),
+    });
+    b.installArtifact(validate_exe);
+
     const run_step = b.step("run", "Run the app");
 
     const run_cmd = b.addRunArtifact(exe);
@@ -44,6 +63,11 @@ pub fn build(b: *std.Build) void {
 
     run_cmd.step.dependOn(b.getInstallStep());
     run_cmd.addPassthruArgs();
+
+    const validate_step = b.step("validate", "Run differential validation against the Go toolchain");
+    const validate_cmd = b.addRunArtifact(validate_exe);
+    validate_cmd.addPassthruArgs();
+    validate_step.dependOn(&validate_cmd.step);
 
     const mod_tests = b.addTest(.{
         .root_module = mod,
