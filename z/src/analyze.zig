@@ -644,3 +644,87 @@ test "spans expose raw source text for nodes" {
     }
     try std.testing.expect(found);
 }
+
+test "zig reports unreachable code after return" {
+    const source =
+        \\pub fn f() u32 {
+        \\    return 1;
+        \\    const x: u32 = 2;
+        \\    return x;
+        \\}
+    ;
+    const result = try analyzeSource(source, .{ .language = .zig });
+    defer result.deinit();
+
+    const diagnostic = findCheck(result, .unreachable_code) orelse
+        return error.TestUnexpectedResult;
+    try std.testing.expectEqual(@as(u32, 3), diagnostic.range.start.line);
+}
+
+test "zig reports an unused local" {
+    const source =
+        \\pub fn f() u32 {
+        \\    const used: u32 = 1;
+        \\    const unused: u32 = 2;
+        \\    return used;
+        \\}
+    ;
+    const result = try analyzeSource(source, .{ .language = .zig });
+    defer result.deinit();
+
+    const diagnostic = findCheck(result, .unused_local) orelse
+        return error.TestUnexpectedResult;
+    try std.testing.expectEqualStrings("unused", diagnostic.symbol.?);
+    try std.testing.expectEqual(@as(u32, 3), diagnostic.range.start.line);
+}
+
+test "zig lowers loops, switches, and calls" {
+    const source =
+        \\fn add(a: u32, b: u32) u32 {
+        \\    return a + b;
+        \\}
+        \\
+        \\pub fn sum(xs: []const u32) u32 {
+        \\    var total: u32 = 0;
+        \\    for (xs) |x| {
+        \\        total = add(total, x);
+        \\    }
+        \\    while (total > 100) {
+        \\        total -= 1;
+        \\    }
+        \\    return switch (total) {
+        \\        0 => 0,
+        \\        else => total,
+        \\    };
+        \\}
+    ;
+    const result = try analyzeSource(source, .{ .language = .zig });
+    defer result.deinit();
+
+    try std.testing.expect(!result.parse_error);
+    try std.testing.expectEqual(@as(usize, 0), result.stats.unknown_kinds);
+    try std.testing.expect(result.stats.cfg_functions >= 2);
+    try std.testing.expect(result.stats.cfg_blocks > 0);
+    try std.testing.expect(result.stats.dfg_values > 0);
+}
+
+test "zig fixture lowers without unknown kinds" {
+    var threaded: std.Io.Threaded = .init(std.testing.allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+    const source = try std.Io.Dir.cwd().readFileAlloc(
+        io,
+        "test_files/test.zig",
+        std.testing.allocator,
+        .limited(64 * 1024 * 1024),
+    );
+    defer std.testing.allocator.free(source);
+
+    const result = try analyzeSource(source, .{ .language = .zig });
+    defer result.deinit();
+
+    try std.testing.expect(!result.parse_error);
+    try std.testing.expectEqual(@as(usize, 0), result.stats.unknown_kinds);
+    try std.testing.expect(result.stats.cfg_functions > 20);
+    try std.testing.expect(result.stats.dfg_functions > 20);
+}

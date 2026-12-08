@@ -252,7 +252,7 @@ fn ensureAnalyzer(
     config: Config,
     language: z.analyze.Language,
 ) !*z.analyze.Analyzer {
-    const index = @intFromEnum(language);
+    const index = @backingInt(language);
     if (analyzers[index] == null) {
         analyzers[index] = try z.analyze.Analyzer.init(allocator, .{
             .io = io,
@@ -292,4 +292,16 @@ fn parseChecks(value: []const u8) !z.analyze.CheckSet {
         }
     }
     return set;
+}
+
+test "detect language by extension" {
+    try std.testing.expectEqual(z.analyze.Language.go, detectLanguage("main.go").?);
+    try std.testing.expectEqual(z.analyze.Language.zig, detectLanguage("main.zig").?);
+    try std.testing.expect(detectLanguage("main.rs") == null);
+}
+
+test "parse language names" {
+    try std.testing.expectEqual(z.analyze.Language.go, try parseLanguage("go"));
+    try std.testing.expectEqual(z.analyze.Language.zig, try parseLanguage("zig"));
+    try std.testing.expectError(error.UnknownLanguage, parseLanguage("rust"));
 }

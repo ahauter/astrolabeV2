@@ -73,11 +73,15 @@ const Converter = struct {
     }
 
     fn convertSequence(self: *Converter, ts_node: ts.Node, values: *std.ArrayList(Value)) !void {
-        const count = ts_node.namedChildCount();
+        const count = ts_node.childCount();
         var i: u32 = 0;
         while (i < count) : (i += 1) {
-            const child = ts_node.namedChild(i) orelse continue;
-            try self.convertInto(child, values);
+            const child = ts_node.child(i) orelse continue;
+            if (child.isNamed()) {
+                try self.convertInto(child, values);
+            } else {
+                _ = try self.appendTokenChild(child, values);
+            }
         }
     }
 
@@ -127,10 +131,72 @@ const Converter = struct {
         return .{ .node = id };
     }
 
+    fn appendTokenChild(
+        self: *Converter,
+        child: ts.Node,
+        values: *std.ArrayList(Value),
+    ) !bool {
+        const text = self.textOf(child);
+        if (std.mem.eql(u8, text, "null") or std.mem.eql(u8, text, "undefined")) {
+            const id = try self.out.appendNode(.nullLiteral, .{}, node.none_data);
+            try values.append(self.out.allocator, .{ .node = id });
+            return true;
+        }
+        if (std.mem.eql(u8, text, "true") or std.mem.eql(u8, text, "false")) {
+            const truth = std.mem.eql(u8, text, "true");
+            const id = try self.out.appendNode(.boolLiteral, .{}, @intFromBool(truth));
+            try values.append(self.out.allocator, .{ .node = id });
+            return true;
+        }
+        if (std.mem.eql(u8, text, "unreachable")) {
+            _ = try self.out.appendNone();
+            const id = try self.out.appendNode(.throwStatement, .{}, node.none_data);
+            try values.append(self.out.allocator, .{ .node = id });
+            return true;
+        }
+        if (isAny(text, &.{ "void", "anytype", "noreturn" })) {
+            const id = try self.out.appendNode(
+                .typeIdentifier,
+                .{},
+                try self.out.internIdentifier(text),
+            );
+            try values.append(self.out.allocator, .{ .node = id });
+            return true;
+        }
+        return false;
+    }
+
+    fn appendTokenValue(
+        self: *Converter,
+        ts_node: ts.Node,
+        values: *std.ArrayList(Value),
+    ) !bool {
+        const count = ts_node.childCount();
+        var i: u32 = 0;
+        while (i < count) : (i += 1) {
+            const child = ts_node.child(i) orelse continue;
+            if (child.isNamed()) continue;
+            if (try self.appendTokenChild(child, values)) return true;
+        }
+        return false;
+    }
+
     fn convertOptionalSingle(self: *Converter, maybe_ts: ?ts.Node) !void {
         if (maybe_ts) |ts_node| {
             _ = try self.convertSingle(ts_node);
         } else {
+            _ = try self.out.appendNone();
+        }
+    }
+
+    fn convertOptionalValue(self: *Converter, ts_node: ts.Node, maybe_ts: ?ts.Node) !void {
+        if (maybe_ts) |child| {
+            _ = try self.convertSingle(child);
+            return;
+        }
+        var token_values = std.ArrayList(Value).empty;
+        defer token_values.deinit(self.out.allocator);
+        if (!(try self.appendTokenValue(ts_node, &token_values))) {
             _ = try self.out.appendNone();
         }
     }
@@ -179,10 +245,10 @@ const Converter = struct {
         if (std.mem.eql(u8, name, "identifier")) {
             return self.appendLeaf(values, .identifier, try self.out.internIdentifier(self.textOf(ts_node)));
         }
-        if (isAny(name, &.{ "builtin_identifier", "builtin_function" })) {
+        if (std.mem.eql(u8, name, "builtin_identifier")) {
             return self.appendLeaf(values, .identifier, try self.out.internIdentifier(self.textOf(ts_node)));
         }
-        if (isAny(name, &.{ "builtin_type", "error_type", "anyframe_type", "anyframe", "error_union_type" })) {
+        if (isAny(name, &.{ "builtin_type", "error_type", "anyframe_type", "anyframe", "error_union_type", "error_set_declaration" })) {
             return self.appendLeaf(values, .typeIdentifier, try self.out.internIdentifier(self.textOf(ts_node)));
         }
         if (isAny(name, &.{ "string", "string_content", "escape_sequence" })) {
@@ -462,7 +528,7 @@ const Converter = struct {
         else
             BlockValue{ .size = 0 };
 
-        try self.convertOptionalSingle(return_node);
+        try self.convertOptionalValue(ts_node, return_node);
 
         const body_block = if (body_node) |body_ts|
             try self.convertAsBlock(body_ts)
@@ -492,7 +558,7 @@ const Converter = struct {
         else
             BlockValue{ .size = 0 };
 
-        try self.convertOptionalSingle(return_node);
+        try self.convertOptionalValue(ts_node, return_node);
 
         const id = try self.out.appendNodeWithBlocks(
             .functionType,
@@ -521,8 +587,8 @@ const Converter = struct {
         const value_node = lastValueChild(ts_node, name_node, type_node);
 
         try self.convertOptionalSingle(name_node);
-        try self.convertOptionalSingle(type_node);
-        try self.convertOptionalSingle(value_node);
+        try self.convertOptionalValue(ts_node, type_node);
+        try self.convertOptionalValue(ts_node, value_node);
 
         const flags: node.Flags = .{
             .is_const = hasToken(self, ts_node, "const"),
@@ -538,8 +604,8 @@ const Converter = struct {
         const value_node = lastValueChild(ts_node, name_node, type_node);
 
         try self.convertOptionalSingle(name_node);
-        try self.convertOptionalSingle(type_node);
-        try self.convertOptionalSingle(value_node);
+        try self.convertOptionalValue(ts_node, type_node);
+        try self.convertOptionalValue(ts_node, value_node);
 
         const id = try self.out.appendNode(.variableDeclaration, .{}, node.none_data);
         try values.append(self.out.allocator, .{ .node = id });
@@ -801,8 +867,15 @@ const Converter = struct {
         try self.collectExpressions(ts_node, &expressions);
 
         if (expressions.items.len == 0) {
-            _ = try self.out.appendNone();
-            const id = try self.out.appendNodeWithBlocks(.defaultCase, .{}, node.none_data, &.{0});
+            var body_values = std.ArrayList(Value).empty;
+            defer body_values.deinit(self.out.allocator);
+            _ = try self.appendTokenValue(ts_node, &body_values);
+            const id = try self.out.appendNodeWithBlocks(
+                .defaultCase,
+                .{},
+                node.none_data,
+                &.{@intCast(body_values.items.len)},
+            );
             try values.append(self.out.allocator, .{ .node = id });
             return;
         }
@@ -848,7 +921,19 @@ const Converter = struct {
 
     fn convertLabeledStatement(self: *Converter, ts_node: ts.Node, values: *std.ArrayList(Value)) !void {
         const label_node = firstNamedOfKind(ts_node, "block_label");
-        try self.convertOptionalSingle(label_node);
+
+        // The Zig grammar wraps every `for`/`while` in a labeled_statement,
+        // even when no label is present. Unwrap the transparent case.
+        if (label_node == null) {
+            if (firstNonHelper(ts_node)) |statement_ts| {
+                return self.convertInto(statement_ts, values);
+            }
+            return;
+        }
+
+        // The CFG builder expects the label slot to be the raw identifier.
+        const label_value = firstNamed(label_node.?) orelse label_node.?;
+        try self.convertOptionalSingle(label_value);
 
         var statement: ?ts.Node = null;
         const child_count = ts_node.namedChildCount();
@@ -882,7 +967,15 @@ const Converter = struct {
         kind: node.Kind,
         ts_node: ts.Node,
     ) !void {
-        try self.convertOptionalSingle(firstNonHelper(ts_node));
+        if (firstNonHelper(ts_node)) |child| {
+            _ = try self.convertSingle(child);
+        } else {
+            var token_values = std.ArrayList(Value).empty;
+            defer token_values.deinit(self.out.allocator);
+            if (!(try self.appendTokenValue(ts_node, &token_values))) {
+                _ = try self.out.appendNone();
+            }
+        }
         const id = try self.out.appendNode(kind, .{}, node.none_data);
         try values.append(self.out.allocator, .{ .node = id });
     }
@@ -893,8 +986,15 @@ const Converter = struct {
         kind: node.Kind,
         ts_node: ts.Node,
     ) !void {
-        const child = firstNonHelper(ts_node);
-        try self.convertOptionalSingle(child);
+        if (firstNonHelper(ts_node)) |child| {
+            _ = try self.convertSingle(child);
+        } else {
+            var token_values = std.ArrayList(Value).empty;
+            defer token_values.deinit(self.out.allocator);
+            if (!(try self.appendTokenValue(ts_node, &token_values))) {
+                _ = try self.out.appendNone();
+            }
+        }
         const id = try self.out.appendNode(kind, .{}, node.none_data);
         try values.append(self.out.allocator, .{ .node = id });
     }
@@ -1005,10 +1105,25 @@ const Converter = struct {
 
         _ = try self.convertSingle(callee);
 
-        const args_block = if (arguments) |args_ts|
-            try self.convertAsBlock(args_ts)
-        else
-            BlockValue{ .size = 0 };
+        var args_block = BlockValue{ .size = 0 };
+        if (arguments) |args_ts| {
+            args_block = try self.convertAsBlock(args_ts);
+        } else {
+            // Plain Zig call_expression inlines its argument list, so gather
+            // every named child other than the callee.
+            var arg_values = std.ArrayList(Value).empty;
+            defer arg_values.deinit(self.out.allocator);
+
+            const count = ts_node.namedChildCount();
+            var i: u32 = 0;
+            while (i < count) : (i += 1) {
+                const child = ts_node.namedChild(i) orelse continue;
+                if (child.eql(callee)) continue;
+                if (child.isExtra()) continue;
+                try self.convertInto(child, &arg_values);
+            }
+            args_block = .{ .size = @intCast(arg_values.items.len) };
+        }
 
         const id = try self.out.appendNodeWithBlocks(
             .call,
@@ -1063,10 +1178,10 @@ const Converter = struct {
         }
 
         if (member) |member_ts| {
-            _ = try self.convertSingle(member_ts);
-        } else {
-            _ = try self.out.appendNone();
+            return self.convertInto(member_ts, values);
         }
+        const none_id = try self.out.appendNone();
+        try values.append(self.out.allocator, .{ .node = none_id });
     }
 
     fn convertIndex(self: *Converter, ts_node: ts.Node, values: *std.ArrayList(Value)) !void {
@@ -1343,4 +1458,13 @@ test "zig kind mapping falls through shared tables" {
     try std.testing.expectEqual(node.Kind.identifier, common.kindForName("identifier"));
     try std.testing.expectEqual(node.Kind.stringLiteral, common.kindForName("multiline_string"));
     try std.testing.expectEqual(node.Kind.charLiteral, common.kindForName("character"));
+}
+
+test "zig operators map through shared tables" {
+    try std.testing.expectEqual(node.Operator.add, common.binaryOperatorForText("+%").?);
+    try std.testing.expectEqual(node.Operator.mul, common.binaryOperatorForText("*|").?);
+    try std.testing.expectEqual(node.Operator.logical_or, common.binaryOperatorForText("orelse").?);
+    try std.testing.expectEqual(node.Operator.add_assign, common.assignmentOperatorForText("+%=").?);
+    try std.testing.expectEqual(node.Operator.shl_assign, common.assignmentOperatorForText("<<|=").?);
+    try std.testing.expectEqual(node.Operator.negate, common.unaryOperatorForText("-%").?);
 }
