@@ -12,10 +12,11 @@ const dfg_walk = @import("dfg_walk.zig");
 const span_mod = @import("span.zig");
 const tree_sitter = @import("tree_sitter.zig");
 const zig_frontend = @import("zig_frontend.zig");
+const c_frontend = @import("c_frontend.zig");
 const ts = @import("tree-sitter");
 const grammar = @import("grammar.zig");
 
-pub const Language = enum { go, zig };
+pub const Language = enum { go, zig, c };
 
 pub const Check = enum {
     unreachable_code,
@@ -28,7 +29,7 @@ pub const CheckSet = std.enums.EnumSet(Check);
 
 pub fn defaultChecks(language: Language) CheckSet {
     return switch (language) {
-        .go, .zig => CheckSet.init(.{
+        .go, .zig, .c => CheckSet.init(.{
             .unreachable_code = true,
             .unused_local = true,
         }),
@@ -128,6 +129,7 @@ pub const Analyzer = struct {
         const language = switch (options.language) {
             .go => grammar.tree_sitter_go(),
             .zig => grammar.tree_sitter_zig(),
+            .c => grammar.tree_sitter_c(),
         };
         errdefer language.destroy();
 
@@ -188,6 +190,10 @@ pub const Analyzer = struct {
                 .track_spans = self.options.track_spans,
             }),
             .zig => try zig_frontend.fromTree(self.allocator, tree, source, .{
+                .include_extras = self.options.include_extras,
+                .track_spans = self.options.track_spans,
+            }),
+            .c => try c_frontend.fromTree(self.allocator, tree, source, .{
                 .include_extras = self.options.include_extras,
                 .track_spans = self.options.track_spans,
             }),
@@ -727,4 +733,92 @@ test "zig fixture lowers without unknown kinds" {
     try std.testing.expectEqual(@as(usize, 0), result.stats.unknown_kinds);
     try std.testing.expect(result.stats.cfg_functions > 20);
     try std.testing.expect(result.stats.dfg_functions > 20);
+}
+
+test "c reports unreachable code after return" {
+    const source =
+        \\int f(void) {
+        \\    return 1;
+        \\    int x = 2;
+        \\    return x;
+        \\}
+    ;
+    const result = try analyzeSource(source, .{ .language = .c });
+    defer result.deinit();
+
+    const diagnostic = findCheck(result, .unreachable_code) orelse
+        return error.TestUnexpectedResult;
+    try std.testing.expectEqual(@as(u32, 3), diagnostic.range.start.line);
+}
+
+test "c reports an unused local" {
+    const source =
+        \\int f(void) {
+        \\    int used = 1;
+        \\    int unused = 2;
+        \\    return used;
+        \\}
+    ;
+    const result = try analyzeSource(source, .{ .language = .c });
+    defer result.deinit();
+
+    const diagnostic = findCheck(result, .unused_local) orelse
+        return error.TestUnexpectedResult;
+    try std.testing.expectEqualStrings("unused", diagnostic.symbol.?);
+    try std.testing.expectEqual(@as(u32, 3), diagnostic.range.start.line);
+}
+
+test "c lowers loops, switches, and calls" {
+    const source =
+        \\int add(int a, int b) {
+        \\    return a + b;
+        \\}
+        \\
+        \\int sum(int *xs, int n) {
+        \\    int total = 0;
+        \\    for (int i = 0; i < n; i++) {
+        \\        total = add(total, xs[i]);
+        \\    }
+        \\    while (total > 100) {
+        \\        total -= 1;
+        \\    }
+        \\    switch (total) {
+        \\    case 0:
+        \\        total = 1;
+        \\        break;
+        \\    default:
+        \\        total += 2;
+        \\    }
+        \\    return total;
+        \\}
+    ;
+    const result = try analyzeSource(source, .{ .language = .c });
+    defer result.deinit();
+
+    try std.testing.expect(!result.parse_error);
+    try std.testing.expectEqual(@as(usize, 0), result.stats.unknown_kinds);
+    try std.testing.expect(result.stats.cfg_functions >= 2);
+    try std.testing.expect(result.stats.cfg_blocks > 0);
+    try std.testing.expect(result.stats.dfg_values > 0);
+}
+
+test "c fixture lowers without unknown kinds" {
+    var threaded: std.Io.Threaded = .init(std.testing.allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+    const source = try std.Io.Dir.cwd().readFileAlloc(
+        io,
+        "test_files/test.c",
+        std.testing.allocator,
+        .limited(64 * 1024 * 1024),
+    );
+    defer std.testing.allocator.free(source);
+
+    const result = try analyzeSource(source, .{ .language = .c });
+    defer result.deinit();
+
+    try std.testing.expect(!result.parse_error);
+    try std.testing.expectEqual(@as(usize, 0), result.stats.unknown_kinds);
+    try std.testing.expect(result.stats.cfg_functions >= 10);
+    try std.testing.expect(result.stats.dfg_functions >= 10);
 }

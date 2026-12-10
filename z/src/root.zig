@@ -5,6 +5,7 @@ pub const bonsai = @import("bonsai.zig");
 pub const span = @import("span.zig");
 pub const tree_sitter = @import("tree_sitter.zig");
 pub const zig_frontend = @import("zig_frontend.zig");
+pub const c_frontend = @import("c_frontend.zig");
 pub const grammar = @import("grammar.zig");
 pub const analyze = @import("analyze.zig");
 pub const report = @import("report.zig");
@@ -29,6 +30,7 @@ test {
     _ = @import("span.zig");
     _ = @import("tree_sitter.zig");
     _ = @import("zig_frontend.zig");
+    _ = @import("c_frontend.zig");
     _ = @import("grammar.zig");
     _ = @import("analyze.zig");
     _ = @import("report.zig");

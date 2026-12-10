@@ -10,7 +10,7 @@ const usage =
     \\Options:
     \\  --unused                  unreachable + unused locals (Go default)
     \\  --checks=<list>           unreachable,unused,unused-parameter,unused-values
-    \\  --lang=<go|zig>           source language (default: by file extension)
+    \\  --lang=<go|zig|c>         source language (default: by file extension)
     \\  --json                    JSON output (array when multiple inputs)
     \\  --jsonl                   one JSON object per input
     \\  --timing                  include phase timings
@@ -121,6 +121,7 @@ pub fn main(init: std.process.Init) !void {
         try paths.append(allocator, switch (config.language orelse .go) {
             .go => default_path,
             .zig => "test_files/test.zig",
+            .c => "test_files/test.c",
         });
     }
 
@@ -155,7 +156,7 @@ pub fn main(init: std.process.Init) !void {
 
         const language = config.language orelse detectLanguage(path) orelse {
             std.debug.print(
-                "error: {s}: unknown source language (use --lang=<go|zig>)\n",
+                "error: {s}: unknown source language (use --lang=<go|zig|c>)\n",
                 .{path},
             );
             exit_code = 1;
@@ -235,6 +236,7 @@ fn appendManifest(
 fn parseLanguage(value: []const u8) !z.analyze.Language {
     if (std.mem.eql(u8, value, "go")) return .go;
     if (std.mem.eql(u8, value, "zig")) return .zig;
+    if (std.mem.eql(u8, value, "c")) return .c;
     return error.UnknownLanguage;
 }
 
@@ -242,6 +244,7 @@ fn detectLanguage(path: []const u8) ?z.analyze.Language {
     const extension = std.fs.path.extension(path);
     if (std.mem.eql(u8, extension, ".go")) return .go;
     if (std.mem.eql(u8, extension, ".zig")) return .zig;
+    if (std.mem.eql(u8, extension, ".c") or std.mem.eql(u8, extension, ".h")) return .c;
     return null;
 }
 
@@ -297,11 +300,14 @@ fn parseChecks(value: []const u8) !z.analyze.CheckSet {
 test "detect language by extension" {
     try std.testing.expectEqual(z.analyze.Language.go, detectLanguage("main.go").?);
     try std.testing.expectEqual(z.analyze.Language.zig, detectLanguage("main.zig").?);
+    try std.testing.expectEqual(z.analyze.Language.c, detectLanguage("main.c").?);
+    try std.testing.expectEqual(z.analyze.Language.c, detectLanguage("main.h").?);
     try std.testing.expect(detectLanguage("main.rs") == null);
 }
 
 test "parse language names" {
     try std.testing.expectEqual(z.analyze.Language.go, try parseLanguage("go"));
     try std.testing.expectEqual(z.analyze.Language.zig, try parseLanguage("zig"));
+    try std.testing.expectEqual(z.analyze.Language.c, try parseLanguage("c"));
     try std.testing.expectError(error.UnknownLanguage, parseLanguage("rust"));
 }

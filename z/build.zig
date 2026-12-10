@@ -12,6 +12,7 @@ pub fn build(b: *std.Build) void {
 
     const go_grammar = b.dependency("tree_sitter_go", .{});
     const zig_grammar = b.dependency("tree_sitter_zig", .{});
+    const c_grammar = b.dependency("tree_sitter_c", .{});
 
     const mod = b.addModule("z", .{
         .root_source_file = b.path("src/root.zig"),
@@ -28,6 +29,11 @@ pub fn build(b: *std.Build) void {
         .flags = &.{"-std=c11"},
     });
     mod.addIncludePath(zig_grammar.path("src"));
+    mod.addCSourceFile(.{
+        .file = c_grammar.path("src/parser.c"),
+        .flags = &.{"-std=c11"},
+    });
+    mod.addIncludePath(c_grammar.path("src"));
 
     const exe = b.addExecutable(.{
         .name = "z",
