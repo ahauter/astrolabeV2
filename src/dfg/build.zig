@@ -1,10 +1,10 @@
 const std = @import("std");
-const ast = @import("node.zig");
-const bonsai = @import("bonsai.zig");
-const cfg_mod = @import("cfg.zig");
-const cfg_node = @import("cfg_node.zig");
-const dfg_node = @import("dfg_node.zig");
-const dfg_mod = @import("dfg.zig");
+const ast = @import("../ast/node.zig");
+const bonsai = @import("../ast/bonsai.zig");
+const cfg_mod = @import("../cfg/root.zig");
+const cfg_node = @import("../cfg/node.zig");
+const dfg_node = @import("node.zig");
+const dfg_mod = @import("root.zig");
 
 const Dfg = dfg_mod.Dfg;
 const Id = dfg_mod.Id;
@@ -1273,7 +1273,7 @@ pub fn build(
 }
 
 test "straight line function tracks defs and reads" {
-    const cfg_build = @import("cfg_build.zig");
+    const cfg_build = @import("../cfg/build.zig");
 
     var tree = bonsai.Bonsai.init();
     defer tree.deinit(std.testing.allocator);
@@ -1354,7 +1354,7 @@ test "straight line function tracks defs and reads" {
 }
 
 test "if else creates a phi for the assigned symbol" {
-    const cfg_build = @import("cfg_build.zig");
+    const cfg_build = @import("../cfg/build.zig");
 
     var tree = bonsai.Bonsai.init();
     defer tree.deinit(std.testing.allocator);
@@ -1420,7 +1420,7 @@ test "if else creates a phi for the assigned symbol" {
 }
 
 test "while loop patches the phi latch value" {
-    const cfg_build = @import("cfg_build.zig");
+    const cfg_build = @import("../cfg/build.zig");
 
     var tree = bonsai.Bonsai.init();
     defer tree.deinit(std.testing.allocator);

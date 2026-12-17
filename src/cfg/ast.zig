@@ -1,7 +1,7 @@
 const std = @import("std");
-const ast = @import("node.zig");
-const bonsai = @import("bonsai.zig");
-const cfg_node = @import("cfg_node.zig");
+const ast = @import("../ast/node.zig");
+const bonsai = @import("../ast/bonsai.zig");
+const cfg_node = @import("node.zig");
 
 pub const AstValue = union(enum) {
     node: AstNode,

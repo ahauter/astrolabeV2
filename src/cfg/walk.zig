@@ -1,9 +1,9 @@
 const std = @import("std");
-const ast = @import("node.zig");
-const bonsai = @import("bonsai.zig");
-const cfg_node = @import("cfg_node.zig");
-const cfg_mod = @import("cfg.zig");
-const cfg_ast = @import("cfg_ast.zig");
+const ast = @import("../ast/node.zig");
+const bonsai = @import("../ast/bonsai.zig");
+const cfg_node = @import("node.zig");
+const cfg_mod = @import("root.zig");
+const cfg_ast = @import("ast.zig");
 
 const Id = cfg_mod.Id;
 const EdgeKind = cfg_node.EdgeKind;
@@ -684,7 +684,7 @@ test "unreachable after return" {
     try finishFunction(&tree, 2);
     try tree.validate();
 
-    var cfg = try @import("cfg_build.zig").build(std.testing.allocator, &tree);
+    var cfg = try @import("build.zig").build(std.testing.allocator, &tree);
     defer cfg.deinit(std.testing.allocator);
 
     var report = try checkUnreachable(std.testing.allocator, &cfg);
@@ -707,7 +707,7 @@ test "if with one returning branch leaves code reachable" {
     try finishFunction(&tree, 2);
     try tree.validate();
 
-    var cfg = try @import("cfg_build.zig").build(std.testing.allocator, &tree);
+    var cfg = try @import("build.zig").build(std.testing.allocator, &tree);
     defer cfg.deinit(std.testing.allocator);
 
     var report = try checkUnreachable(std.testing.allocator, &cfg);
@@ -732,7 +732,7 @@ test "if with both branches returning leaves code unreachable" {
     try finishFunction(&tree, 3);
     try tree.validate();
 
-    var cfg = try @import("cfg_build.zig").build(std.testing.allocator, &tree);
+    var cfg = try @import("build.zig").build(std.testing.allocator, &tree);
     defer cfg.deinit(std.testing.allocator);
 
     var report = try checkUnreachable(std.testing.allocator, &cfg);
@@ -755,7 +755,7 @@ test "code after break is unreachable and after loop is reachable" {
     try finishFunction(&tree, 2);
     try tree.validate();
 
-    var cfg = try @import("cfg_build.zig").build(std.testing.allocator, &tree);
+    var cfg = try @import("build.zig").build(std.testing.allocator, &tree);
     defer cfg.deinit(std.testing.allocator);
 
     var report = try checkUnreachable(std.testing.allocator, &cfg);
@@ -782,7 +782,7 @@ test "code after exhaustive switch is unreachable" {
     try finishFunction(&tree, 2);
     try tree.validate();
 
-    var cfg = try @import("cfg_build.zig").build(std.testing.allocator, &tree);
+    var cfg = try @import("build.zig").build(std.testing.allocator, &tree);
     defer cfg.deinit(std.testing.allocator);
 
     var report = try checkUnreachable(std.testing.allocator, &cfg);
@@ -806,7 +806,7 @@ test "code after switch without default is reachable" {
     try finishFunction(&tree, 2);
     try tree.validate();
 
-    var cfg = try @import("cfg_build.zig").build(std.testing.allocator, &tree);
+    var cfg = try @import("build.zig").build(std.testing.allocator, &tree);
     defer cfg.deinit(std.testing.allocator);
 
     var report = try checkUnreachable(std.testing.allocator, &cfg);
@@ -829,7 +829,7 @@ test "goto skips code until its label" {
     try finishFunction(&tree, 4);
     try tree.validate();
 
-    var cfg = try @import("cfg_build.zig").build(std.testing.allocator, &tree);
+    var cfg = try @import("build.zig").build(std.testing.allocator, &tree);
     defer cfg.deinit(std.testing.allocator);
 
     var report = try checkUnreachable(std.testing.allocator, &cfg);
@@ -852,7 +852,7 @@ test "try catch keeps catch and following code reachable" {
     try finishFunction(&tree, 2);
     try tree.validate();
 
-    var cfg = try @import("cfg_build.zig").build(std.testing.allocator, &tree);
+    var cfg = try @import("build.zig").build(std.testing.allocator, &tree);
     defer cfg.deinit(std.testing.allocator);
 
     var report = try checkUnreachable(std.testing.allocator, &cfg);

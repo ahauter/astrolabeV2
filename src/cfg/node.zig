@@ -1,5 +1,5 @@
 const std = @import("std");
-const node = @import("node.zig");
+const node = @import("../ast/node.zig");
 
 pub const Id = u32;
 pub const none_id: Id = std.math.maxInt(Id);

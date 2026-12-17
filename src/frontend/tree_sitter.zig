@@ -1,8 +1,8 @@
 const std = @import("std");
 const ts = @import("tree-sitter");
-const node = @import("node.zig");
-const bonsai = @import("bonsai.zig");
-const span = @import("span.zig");
+const node = @import("../ast/node.zig");
+const bonsai = @import("../ast/bonsai.zig");
+const span = @import("../ast/span.zig");
 
 pub const Bonsai = bonsai.Bonsai;
 pub const ConvertError = bonsai.Bonsai.Error || error{UnexpectedValueCount};

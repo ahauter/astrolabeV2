@@ -1,8 +1,8 @@
 const std = @import("std");
-const node = @import("node.zig");
-const bonsai = @import("bonsai.zig");
-const cfg_mod = @import("cfg.zig");
-const dfg_node = @import("dfg_node.zig");
+const node = @import("../ast/node.zig");
+const bonsai = @import("../ast/bonsai.zig");
+const cfg_mod = @import("../cfg/root.zig");
+const dfg_node = @import("node.zig");
 
 pub const Id = dfg_node.Id;
 pub const Op = dfg_node.Op;

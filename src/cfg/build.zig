@@ -1,9 +1,9 @@
 const std = @import("std");
-const ast = @import("node.zig");
-const bonsai = @import("bonsai.zig");
-const cfg_node = @import("cfg_node.zig");
-const cfg_mod = @import("cfg.zig");
-const cfg_ast = @import("cfg_ast.zig");
+const ast = @import("../ast/node.zig");
+const bonsai = @import("../ast/bonsai.zig");
+const cfg_node = @import("node.zig");
+const cfg_mod = @import("root.zig");
+const cfg_ast = @import("ast.zig");
 
 const Cfg = cfg_mod.Cfg;
 const Id = cfg_node.Id;

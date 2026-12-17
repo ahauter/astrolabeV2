@@ -1,6 +1,6 @@
 const std = @import("std");
-const dfg_node = @import("dfg_node.zig");
-const dfg_mod = @import("dfg.zig");
+const dfg_node = @import("node.zig");
+const dfg_mod = @import("root.zig");
 
 const Dfg = dfg_mod.Dfg;
 const Id = dfg_mod.Id;
@@ -111,9 +111,9 @@ pub fn unusedValues(allocator: std.mem.Allocator, index: *const Index) !UnusedRe
 }
 
 test "operand index resolves implicit and explicit operands" {
-    const bonsai = @import("bonsai.zig");
-    const cfg_mod = @import("cfg.zig");
-    const ast = @import("node.zig");
+    const bonsai = @import("../ast/bonsai.zig");
+    const cfg_mod = @import("../cfg/root.zig");
+    const ast = @import("../ast/node.zig");
 
     var tree = bonsai.Bonsai.init();
     defer tree.deinit(std.testing.allocator);

@@ -1,20 +1,20 @@
 const std = @import("std");
-const node = @import("node.zig");
-const bonsai = @import("bonsai.zig");
-const cfg_mod = @import("cfg.zig");
-const cfg_ast = @import("cfg_ast.zig");
-const cfg_build = @import("cfg_build.zig");
-const cfg_walk = @import("cfg_walk.zig");
-const dfg_mod = @import("dfg.zig");
-const dfg_node = @import("dfg_node.zig");
-const dfg_build = @import("dfg_build.zig");
-const dfg_walk = @import("dfg_walk.zig");
-const span_mod = @import("span.zig");
-const tree_sitter = @import("tree_sitter.zig");
-const zig_frontend = @import("zig_frontend.zig");
-const c_frontend = @import("c_frontend.zig");
+const node = @import("ast/node.zig");
+const bonsai = @import("ast/bonsai.zig");
+const cfg_mod = @import("cfg/root.zig");
+const cfg_ast = @import("cfg/ast.zig");
+const cfg_build = @import("cfg/build.zig");
+const cfg_walk = @import("cfg/walk.zig");
+const dfg_mod = @import("dfg/root.zig");
+const dfg_node = @import("dfg/node.zig");
+const dfg_build = @import("dfg/build.zig");
+const dfg_walk = @import("dfg/walk.zig");
+const span_mod = @import("ast/span.zig");
+const tree_sitter = @import("frontend/tree_sitter.zig");
+const zig_frontend = @import("frontend/zig_frontend.zig");
+const c_frontend = @import("frontend/c_frontend.zig");
 const ts = @import("tree-sitter");
-const grammar = @import("grammar.zig");
+const grammar = @import("frontend/grammar.zig");
 
 pub const Language = enum { go, zig, c };
 

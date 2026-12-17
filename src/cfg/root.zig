@@ -1,7 +1,7 @@
 const std = @import("std");
-const node = @import("node.zig");
-const bonsai = @import("bonsai.zig");
-const cfg_node = @import("cfg_node.zig");
+const node = @import("../ast/node.zig");
+const bonsai = @import("../ast/bonsai.zig");
+const cfg_node = @import("node.zig");
 
 pub const Id = cfg_node.Id;
 pub const BlockRef = cfg_node.BlockRef;

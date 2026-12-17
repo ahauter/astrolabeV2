@@ -1,5 +1,5 @@
 const std = @import("std");
-const node = @import("node.zig");
+const node = @import("../ast/node.zig");
 
 /// Index into the Dfg value tape.
 pub const Id = u32;

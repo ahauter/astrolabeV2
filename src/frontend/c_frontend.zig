@@ -6,9 +6,9 @@
 
 const std = @import("std");
 const ts = @import("tree-sitter");
-const node = @import("node.zig");
-const bonsai = @import("bonsai.zig");
-const span = @import("span.zig");
+const node = @import("../ast/node.zig");
+const bonsai = @import("../ast/bonsai.zig");
+const span = @import("../ast/span.zig");
 const common = @import("tree_sitter.zig");
 
 pub const Value = common.Value;
