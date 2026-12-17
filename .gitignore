@@ -35,3 +35,10 @@ synth_eval/
 # Claude
 .claude
 out/*
+
+# Zig build artifacts
+.zig-cache/
+zig-cache/
+zig-pkg/
+zig-out/
+zig-*
